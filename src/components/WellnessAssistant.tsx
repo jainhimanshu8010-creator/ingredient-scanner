@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { supabase } from '../lib/supabase';
 import {
   DISCLAIMER,
@@ -10,13 +10,18 @@ import {
   Exercise,
 } from '../lib/wellnessEngine';
 import {
-  HeartPulse, ShieldAlert, CheckCircle2, Phone, Video, Lock, Loader2,
-  Trash2, ChevronLeft, AlertTriangle, Play,
+  HeartPulse, ShieldAlert, Phone, Video, Lock, Trash2, AlertTriangle, Play, Send,
 } from 'lucide-react';
 
 type Step =
-  | 'consent' | 'problem' | 'duration' | 'severity' | 'trigger'
+  | 'consent_adult' | 'consent_agree' | 'problem' | 'duration' | 'severity' | 'trigger'
   | 'age' | 'conditions' | 'special' | 'lifestyle' | 'result';
+
+type ChatMessage = {
+  from: 'bot' | 'user';
+  text: string;
+  buttons?: { label: string; action: string }[];
+};
 
 const DURATIONS = ['Less than 1 week', '1-4 weeks', '1-6 months', 'More than 6 months'];
 const WORSE_OPTIONS = ['Sitting long', 'Movement', 'No clear pattern'];
@@ -33,11 +38,18 @@ const EMERGENCY_OPTIONS = [
 ];
 
 export function WellnessAssistant({ userId }: { userId: string }) {
-  const [step, setStep] = useState<Step>('consent');
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [step, setStep] = useState<Step>('consent_adult');
   const [answers, setAnswers] = useState<WellnessAnswers>({ conditions: [] });
-  const [otherMode, setOtherMode] = useState(false);
   const [result, setResult] = useState<WellnessResult | null>(null);
   const [assessments, setAssessments] = useState<{ id: string; shared_with_agent: boolean }[]>([]);
+  const [input, setInput] = useState('');
+  const [otherMode, setOtherMode] = useState(false);
+  const [consented, setConsented] = useState(false);
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  const say = (msg: ChatMessage) => setMessages((prev) => [...prev, msg]);
+  const reply = (text: string) => setMessages((prev) => [...prev, { from: 'user', text }]);
 
   const loadAssessments = async () => {
     const { data } = await supabase
@@ -48,47 +60,381 @@ export function WellnessAssistant({ userId }: { userId: string }) {
     setAssessments((data as { id: string; shared_with_agent: boolean }[]) ?? []);
   };
 
+  // Returning user with saved consent skips the consent questions.
   useEffect(() => {
-    if (step === 'result') loadAssessments();
-  }, [step]);
+    (async () => {
+      const { data } = await supabase
+        .from('wellness_consents')
+        .select('*')
+        .eq('user_id', userId)
+        .maybeSingle();
+      if (data?.agreed && data?.is_adult) {
+        setConsented(true);
+        say({ from: 'bot', text: 'Welcome back! Let us continue with your wellness check.' });
+        askProblem();
+      } else {
+        say({
+          from: 'bot',
+          text: `Namaste! ${DISCLAIMER}`,
+        });
+        say({
+          from: 'bot',
+          text: 'Are you 18 years or older?',
+          buttons: [
+            { label: 'Yes, I am 18+', action: 'adult_yes' },
+            { label: 'No', action: 'adult_no' },
+          ],
+        });
+        setStep('consent_adult');
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
 
-  const set = (patch: Partial<WellnessAnswers>) =>
-    setAnswers((prev) => ({ ...prev, ...patch }));
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages.length]);
 
-  const toggleCondition = (key: string) => {
-    const current = answers.conditions ?? [];
-    set({
-      conditions: current.includes(key)
-        ? current.filter((c) => c !== key)
-        : [...current, key],
+  const askProblem = () => {
+    say({
+      from: 'bot',
+      text: 'What is your main problem?',
+      buttons: PROBLEM_OPTIONS.map((p) => ({ label: p.label, action: `problem:${p.key}` })),
     });
+    setStep('problem');
+  };
+
+  const handleButton = async (action: string) => {
+    const [type, ...rest] = action.split(':');
+    const value = rest.join(':');
+
+    if (type === 'adult_yes') {
+      reply('Yes, I am 18+');
+      set({ isAdult: true });
+      say({
+        from: 'bot',
+        text: 'I will ask about your health to suggest exercises. Do you agree to continue?',
+        buttons: [
+          { label: 'I Agree', action: 'agree_yes' },
+          { label: 'No', action: 'agree_no' },
+        ],
+      });
+      setStep('consent_agree');
+      return;
+    }
+
+    if (type === 'agree_yes') {
+      reply('I Agree');
+      set({ consent: true });
+      setConsented(true);
+      await supabase
+        .from('wellness_consents')
+        .upsert({ user_id: userId, is_adult: true, agreed: true, consent_at: new Date().toISOString() });
+      askProblem();
+      return;
+    }
+
+    if (type === 'adult_no' || type === 'agree_no') {
+      reply(type === 'adult_no' ? 'No' : 'No');
+      say({
+        from: 'bot',
+        text:
+          type === 'adult_no'
+            ? 'This assistant is only for users aged 18 and above. Thank you for your honesty.'
+            : 'No problem. We will not ask any health questions.',
+      });
+      say({
+        from: 'bot',
+        text: 'You can come back anytime. Take care!',
+        buttons: [{ label: 'Start again', action: 'restart' }],
+      });
+      setStep('consent_adult');
+      return;
+    }
+
+    if (type === 'restart') {
+      reply('Start again');
+      setAnswers({ conditions: [] });
+      setResult(null);
+      setMessages([]);
+      say({ from: 'bot', text: `Namaste! ${DISCLAIMER}` });
+      say({
+        from: 'bot',
+        text: 'Are you 18 years or older?',
+        buttons: [
+          { label: 'Yes, I am 18+', action: 'adult_yes' },
+          { label: 'No', action: 'adult_no' },
+        ],
+      });
+      setStep('consent_adult');
+      return;
+    }
+
+    if (type === 'problem') {
+      if (value === 'other') {
+        reply('Other');
+        say({ from: 'bot', text: 'Please describe your problem in a few words:' });
+        setOtherMode(true);
+        setStep('problem');
+        return;
+      }
+      const label = PROBLEM_OPTIONS.find((p) => p.key === value)?.label ?? value;
+      reply(label);
+      set({ main_problem: value, main_problem_other: undefined });
+      say({
+        from: 'bot',
+        text: 'How long have you had this?',
+        buttons: DURATIONS.map((d) => ({ label: d, action: `duration:${d}` })),
+      });
+      setStep('duration');
+      return;
+    }
+
+    if (type === 'duration') {
+      reply(value);
+      set({ duration: value });
+      say({
+        from: 'bot',
+        text: 'How severe is it, on a scale of 1 to 10?',
+        buttons: Array.from({ length: 10 }, (_, i) => ({ label: String(i + 1), action: `severity:${i + 1}` })),
+      });
+      setStep('severity');
+      return;
+    }
+
+    if (type === 'severity') {
+      reply(`Severity: ${value}/10`);
+      set({ severity: parseInt(value) });
+      say({
+        from: 'bot',
+        text: 'What makes it worse? (optional)',
+        buttons: [
+          ...WORSE_OPTIONS.map((d) => ({ label: d, action: `trigger:${d}` })),
+          { label: 'Skip', action: 'trigger:skip' },
+        ],
+      });
+      setStep('trigger');
+      return;
+    }
+
+    if (type === 'trigger') {
+      if (value !== 'skip') reply(value);
+      set({ worse_trigger: value === 'skip' ? undefined : value });
+      say({ from: 'bot', text: 'How old are you? (You can also share gender, height and weight - all optional)' });
+      setStep('age');
+      return;
+    }
+
+    if (type === 'condition') {
+      const label = CONDITION_OPTIONS.find((c) => c.key === value)?.label ?? value;
+      const current = answers.conditions ?? [];
+      set({
+        conditions: current.includes(value)
+          ? current.filter((c) => c !== value)
+          : [...current, value],
+      });
+      reply(label);
+      return;
+    }
+
+    if (type === 'conditions_done') {
+      reply('Continue');
+      say({
+        from: 'bot',
+        text: 'Are you pregnant?',
+        buttons: [
+          { label: 'Yes', action: 'pregnant:yes' },
+          { label: 'No', action: 'pregnant:no' },
+        ],
+      });
+      setStep('special');
+      return;
+    }
+
+    if (type === 'pregnant') {
+      reply(value === 'yes' ? 'Yes' : 'No');
+      set({ pregnant: value });
+      say({
+        from: 'bot',
+        text: 'Have you had surgery or a serious injury recently?',
+        buttons: [
+          { label: 'Yes', action: 'surgery:yes' },
+          { label: 'No', action: 'surgery:no' },
+        ],
+      });
+      return;
+    }
+
+    if (type === 'surgery') {
+      reply(value === 'yes' ? 'Yes' : 'No');
+      set({ recent_surgery: value });
+      say({ from: 'bot', text: 'Current medicines? (optional - type "none" to skip)' });
+      setStep('special');
+      return;
+    }
+
+    if (type === 'emergency') {
+      reply(EMERGENCY_OPTIONS.find((o) => o.key === value)?.label ?? value);
+      set({ emergency_flag: value });
+      say({
+        from: 'bot',
+        text: 'What is your yoga experience?',
+        buttons: ['Beginner', 'Some experience', 'Experienced'].map((o) => ({ label: o, action: `yoga:${o}` })),
+      });
+      setStep('lifestyle');
+      return;
+    }
+
+    if (type === 'yoga') {
+      reply(value);
+      set({ yoga_experience: value });
+      say({
+        from: 'bot',
+        text: 'How much time can you give daily?',
+        buttons: ['10 minutes', '20 minutes', '30+ minutes'].map((o) => ({ label: o, action: `time:${o}` })),
+      });
+      return;
+    }
+
+    if (type === 'time') {
+      reply(value);
+      set({ time_available: value });
+      say({
+        from: 'bot',
+        text: 'How active is your daily life?',
+        buttons: ['Mostly sitting', 'Lightly active', 'Very active'].map((o) => ({ label: o, action: `activity:${o}` })),
+      });
+      return;
+    }
+
+    if (type === 'activity') {
+      reply(value);
+      set({ activity_level: value });
+      const final = { ...answers, activity_level: value };
+      await finish(final);
+      return;
+    }
   };
 
   const finish = async (final: WellnessAnswers) => {
-    const evaluation = evaluateWellness(final, []);
-    setResult(evaluation);
-    setStep('result');
-    // Persist with full library selection applied server-side via RLS-scoped read.
-    const libraryRes = await supabase
-      .from('exercise_library')
-      .select('*')
-      .eq('approved', true);
+    const libraryRes = await supabase.from('exercise_library').select('*').eq('approved', true);
     const library = (libraryRes.data as Exercise[]) ?? [];
-    const full = evaluateWellness(final, library);
-    setResult(full);
+    const evaluation = evaluateWellness(final, library);
+    setResult(evaluation);
+    say({ from: 'bot', text: evaluation.message });
+    if (evaluation.outcome === 'routine' && evaluation.exercises.length > 0) {
+      say({
+        from: 'bot',
+        text: `Here are your suggestions: ${evaluation.exercises.map((e) => e.name).join(', ')}. Details are below the chat.`,
+      });
+    }
+    setStep('result');
     await supabase.from('wellness_assessments').insert({
       answers: final,
-      flags: full.flags,
-      outcome: full.outcome,
+      flags: evaluation.flags,
+      outcome: evaluation.outcome,
     });
+    loadAssessments();
+  };
+
+  const handleSend = async () => {
+    const text = input.trim();
+    if (!text) return;
+    setInput('');
+
+    if (step === 'problem' && otherMode) {
+      setOtherMode(false);
+      reply(text);
+      set({ main_problem: 'other', main_problem_other: text });
+      const quickCheck = evaluateWellness({ ...answers, main_problem: 'other', main_problem_other: text }, []);
+      if (quickCheck.outcome !== 'routine') {
+        await finish({ ...answers, main_problem: 'other', main_problem_other: text });
+        return;
+      }
+      say({
+        from: 'bot',
+        text: 'Thank you. How long have you had this?',
+        buttons: DURATIONS.map((d) => ({ label: d, action: `duration:${d}` })),
+      });
+      setStep('duration');
+      return;
+    }
+
+    if (step === 'trigger') {
+      reply(text);
+      set({ worse_trigger: text });
+      say({ from: 'bot', text: 'How old are you? (You can also share gender, height and weight - all optional)' });
+      setStep('age');
+      return;
+    }
+
+    if (step === 'age') {
+      reply(text);
+      const age = parseInt(text);
+      set(Number.isFinite(age) ? { age } : {});
+      say({
+        from: 'bot',
+        text: 'Any existing conditions? Tap all that apply, then Continue.',
+        buttons: [
+          ...CONDITION_OPTIONS.map((c) => ({ label: c.label, action: `condition:${c.key}` })),
+          { label: 'Continue', action: 'conditions_done' },
+        ],
+      });
+      setStep('conditions');
+      return;
+    }
+
+    if (step === 'special') {
+      const lower = text.toLowerCase();
+      if (answers.pregnant && !answers.recent_surgery) {
+        reply(text);
+        set({ recent_surgery: 'no' });
+        say({ from: 'bot', text: 'Current medicines? (optional - type "none" to skip)' });
+        return;
+      }
+      reply(text);
+      set({ medicines: text });
+      say({
+        from: 'bot',
+        text: 'Do you have any of these right now?',
+        buttons: EMERGENCY_OPTIONS.map((o) => ({ label: o.label, action: `emergency:${o.key}` })),
+      });
+      return;
+    }
+
+    if (step === 'lifestyle') {
+      reply(text);
+      set({ yoga_experience: text });
+      say({
+        from: 'bot',
+        text: 'How much time can you give daily?',
+        buttons: ['10 minutes', '20 minutes', '30+ minutes'].map((o) => ({ label: o, action: `time:${o}` })),
+      });
+      return;
+    }
+
+    // Generic: acknowledge and move to problem if nothing else matches.
+    reply(text);
   };
 
   const deleteMyData = async () => {
     await supabase.from('wellness_assessments').delete().eq('user_id', userId);
+    await supabase.from('wellness_consents').delete().eq('user_id', userId);
     setAssessments([]);
     setAnswers({ conditions: [] });
     setResult(null);
-    setStep('consent');
+    setConsented(false);
+    setMessages([]);
+    say({ from: 'bot', text: `Your health data has been deleted. Namaste! ${DISCLAIMER}` });
+    say({
+      from: 'bot',
+      text: 'Are you 18 years or older?',
+      buttons: [
+        { label: 'Yes, I am 18+', action: 'adult_yes' },
+        { label: 'No', action: 'adult_no' },
+      ],
+    });
+    setStep('consent_adult');
   };
 
   const toggleShare = async (id: string, current: boolean) => {
@@ -99,551 +445,123 @@ export function WellnessAssistant({ userId }: { userId: string }) {
     loadAssessments();
   };
 
-  const back = () => {
-    const order: Step[] = ['consent', 'problem', 'duration', 'severity', 'trigger', 'age', 'conditions', 'special', 'lifestyle', 'result'];
-    const idx = order.indexOf(step);
-    if (idx > 0) setStep(order[idx - 1]);
-  };
-
   return (
     <div className="w-full max-w-2xl mx-auto space-y-4">
-      <div className="bg-gradient-to-b from-slate-800/50 to-slate-900/50 backdrop-blur-xl rounded-2xl border border-slate-700/50 p-8">
-        <div className="flex items-center gap-3 mb-6">
+      <div className="bg-gradient-to-b from-slate-800/50 to-slate-900/50 backdrop-blur-xl rounded-2xl border border-slate-700/50 p-6 flex flex-col h-[70vh]">
+        <div className="flex items-center gap-3 mb-4 flex-shrink-0">
           <div className="bg-gradient-to-br from-emerald-500 to-emerald-600 rounded-full p-2">
             <HeartPulse className="w-5 h-5 text-white" />
           </div>
           <div>
             <h2 className="text-xl font-bold text-white">Wellness Assistant</h2>
-            <p className="text-slate-400 text-xs">A guided wellness check with gentle suggestions</p>
+            <p className="text-slate-400 text-xs">{DISCLAIMER}</p>
           </div>
         </div>
 
-        {step !== 'consent' && step !== 'result' && (
-          <button onClick={back} className="text-slate-400 hover:text-white text-sm flex items-center gap-1 mb-4 transition">
-            <ChevronLeft size={16} /> Back
-          </button>
-        )}
-
-        {step === 'consent' && (
-          <ConsentStep
-            answers={answers}
-            set={set}
-            onAgree={() => setStep('problem')}
-          />
-        )}
-
-        {step === 'problem' && (
-          <OptionStep
-            question="What is your main problem?"
-            options={PROBLEM_OPTIONS.map((p) => ({ key: p.key, label: p.label }))}
-            value={answers.main_problem}
-            onSelect={(key) => {
-              set({ main_problem: key });
-              setOtherMode(key === 'other');
-              if (key !== 'other') setStep('duration');
-            }}
-            otherMode={otherMode}
-            otherValue={answers.main_problem_other ?? ''}
-            onOtherChange={(v) => set({ main_problem_other: v })}
-            onOtherSubmit={() => setStep('duration')}
-            otherPlaceholder="Describe your problem"
-          />
-        )}
-
-        {step === 'duration' && (
-          <OptionStep
-            question="How long have you had this?"
-            options={DURATIONS.map((d) => ({ key: d, label: d }))}
-            value={answers.duration}
-            onSelect={(v) => { set({ duration: v }); setStep('severity'); }}
-          />
-        )}
-
-        {step === 'severity' && (
-          <SeverityStep
-            value={answers.severity}
-            onSelect={(v) => { set({ severity: v }); setStep('trigger'); }}
-          />
-        )}
-
-        {step === 'trigger' && (
-          <OptionStep
-            question="What makes it worse? (optional)"
-            options={WORSE_OPTIONS.map((d) => ({ key: d, label: d }))}
-            value={answers.worse_trigger}
-            onSelect={(v) => { set({ worse_trigger: v }); setStep('age'); }}
-            allowSkip
-            onSkip={() => setStep('age')}
-            otherMode
-            otherValue={answers.worse_trigger ?? ''}
-            onOtherChange={(v) => set({ worse_trigger: v })}
-          />
-        )}
-
-        {step === 'age' && (
-          <AgeStep
-            answers={answers}
-            set={set}
-            onNext={() => setStep('conditions')}
-          />
-        )}
-
-        {step === 'conditions' && (
-          <div className="space-y-5">
-            <h3 className="text-lg font-semibold text-white">Any existing conditions?</h3>
-            <div className="grid grid-cols-2 gap-2">
-              {CONDITION_OPTIONS.map((c) => (
-                <button
-                  key={c.key}
-                  onClick={() => toggleCondition(c.key)}
-                  className={`py-2.5 px-3 rounded-lg text-sm font-medium border transition text-left ${
-                    (answers.conditions ?? []).includes(c.key)
-                      ? 'bg-emerald-500/20 border-emerald-500 text-emerald-200'
-                      : 'border-slate-600 text-slate-300 hover:border-slate-500'
-                  }`}
-                >
-                  {c.label}
-                </button>
-              ))}
-            </div>
-            <button
-              onClick={() => setStep('special')}
-              className="w-full bg-gradient-to-r from-emerald-500 to-emerald-600 text-white font-semibold py-3 rounded-lg transition transform hover:scale-[1.02] active:scale-95"
-            >
-              Continue
-            </button>
-          </div>
-        )}
-
-        {step === 'special' && (
-          <SpecialStep answers={answers} set={set} onNext={() => setStep('lifestyle')} />
-        )}
-
-        {step === 'lifestyle' && (
-          <LifestyleStep answers={answers} set={set} onFinish={finish} />
-        )}
-
-        {step === 'result' && result && (
-          <ResultStep
-            result={result}
-            assessments={assessments}
-            onToggleShare={toggleShare}
-            onDelete={deleteMyData}
-            onRestart={() => { setAnswers({ conditions: [] }); setResult(null); setStep('consent'); }}
-          />
-        )}
-      </div>
-    </div>
-  );
-}
-
-function ConsentStep({
-  answers, set, onAgree,
-}: {
-  answers: WellnessAnswers;
-  set: (p: Partial<WellnessAnswers>) => void;
-  onAgree: () => void;
-}) {
-  const adult = answers.isAdult ?? false;
-  const consent = answers.consent ?? false;
-
-  return (
-    <div className="space-y-5">
-      <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 flex gap-3">
-        <AlertTriangle size={20} className="text-amber-400 flex-shrink-0 mt-0.5" />
-        <p className="text-sm text-amber-100/90">{DISCLAIMER}</p>
-      </div>
-
-      <label className="flex items-start gap-3 cursor-pointer">
-        <input
-          type="checkbox"
-          checked={adult}
-          onChange={(e) => set({ isAdult: e.target.checked })}
-          className="mt-1 w-4 h-4 accent-emerald-500"
-        />
-        <span className="text-sm text-slate-300">I confirm I am 18 years or older</span>
-      </label>
-
-      <label className="flex items-start gap-3 cursor-pointer">
-        <input
-          type="checkbox"
-          checked={consent}
-          onChange={(e) => set({ consent: e.target.checked })}
-          className="mt-1 w-4 h-4 accent-emerald-500"
-        />
-        <span className="text-sm text-slate-300">I understand and agree to continue</span>
-      </label>
-
-      <button
-        onClick={onAgree}
-        disabled={!adult || !consent}
-        className="w-full bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 disabled:from-slate-600 disabled:to-slate-700 text-white font-semibold py-3 rounded-lg transition transform hover:scale-[1.02] active:scale-95 disabled:cursor-not-allowed disabled:transform-none flex items-center justify-center gap-2"
-      >
-        <CheckCircle2 size={18} />
-        I Agree
-      </button>
-    </div>
-  );
-}
-
-function OptionStep({
-  question, options, value, onSelect,
-  allowSkip, onSkip,
-  otherMode, otherValue, onOtherChange, onOtherSubmit, otherPlaceholder,
-}: {
-  question: string;
-  options: { key: string; label: string }[];
-  value?: string;
-  onSelect: (key: string) => void;
-  allowSkip?: boolean;
-  onSkip?: () => void;
-  otherMode?: boolean;
-  otherValue?: string;
-  onOtherChange?: (v: string) => void;
-  onOtherSubmit?: () => void;
-  otherPlaceholder?: string;
-}) {
-  const [showOther, setShowOther] = useState(false);
-
-  return (
-    <div className="space-y-3">
-      <h3 className="text-lg font-semibold text-white">{question}</h3>
-      <div className="space-y-2">
-        {options.map((o) => (
-          <button
-            key={o.key}
-            onClick={() => onSelect(o.key)}
-            className={`w-full text-left py-3 px-4 rounded-lg text-sm font-medium border transition ${
-              value === o.key
-                ? 'bg-emerald-500/20 border-emerald-500 text-emerald-200'
-                : 'border-slate-600 text-slate-300 hover:border-slate-500'
-            }`}
-          >
-            {o.label}
-          </button>
-        ))}
-        {otherMode && !showOther && (
-          <button
-            onClick={() => setShowOther(true)}
-            className="w-full text-left py-3 px-4 rounded-lg text-sm font-medium border border-slate-600 text-slate-300 hover:border-slate-500 transition"
-          >
-            Other
-          </button>
-        )}
-        {otherMode && showOther && (
-          <div className="flex gap-2">
-            <input
-              value={otherValue ?? ''}
-              onChange={(e) => onOtherChange?.(e.target.value)}
-              placeholder={otherPlaceholder ?? 'Please specify'}
-              className="flex-1 px-4 py-3 bg-slate-700/50 border border-slate-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 text-white placeholder-slate-400 text-sm"
-            />
-            <button
-              onClick={onOtherSubmit}
-              disabled={!otherValue?.trim()}
-              className="bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-white font-semibold px-5 rounded-lg transition text-sm"
-            >
-              Next
-            </button>
-          </div>
-        )}
-      </div>
-      {allowSkip && (
-        <button onClick={onSkip} className="text-slate-400 hover:text-white text-sm transition">
-          Skip
-        </button>
-      )}
-    </div>
-  );
-}
-
-function SeverityStep({ value, onSelect }: { value?: number; onSelect: (v: number) => void }) {
-  return (
-    <div className="space-y-4">
-      <h3 className="text-lg font-semibold text-white">How severe is it? (1-10)</h3>
-      <div className="grid grid-cols-10 gap-1.5">
-        {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-          <button
-            key={n}
-            onClick={() => onSelect(n)}
-            className={`py-2.5 rounded-lg text-sm font-bold transition ${
-              value === n
-                ? 'bg-amber-500 text-white'
-                : 'bg-slate-700/50 text-slate-300 hover:bg-slate-600'
-            }`}
-          >
-            {n}
-          </button>
-        ))}
-      </div>
-      <p className="text-xs text-slate-400">1 = very mild, 10 = unbearable</p>
-    </div>
-  );
-}
-
-function AgeStep({
-  answers, set, onNext,
-}: {
-  answers: WellnessAnswers;
-  set: (p: Partial<WellnessAnswers>) => void;
-  onNext: () => void;
-}) {
-  return (
-    <div className="space-y-4">
-      <h3 className="text-lg font-semibold text-white">About you</h3>
-      <input
-        type="number"
-        value={answers.age ?? ''}
-        onChange={(e) => set({ age: parseInt(e.target.value) })}
-        placeholder="Age"
-        className="w-full px-4 py-3 bg-slate-700/50 border border-slate-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 text-white placeholder-slate-400 text-sm"
-      />
-      <select
-        value={answers.gender ?? ''}
-        onChange={(e) => set({ gender: e.target.value })}
-        className="w-full px-4 py-3 bg-slate-700/50 border border-slate-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 text-white text-sm"
-      >
-        <option value="">Gender (optional)</option>
-        <option value="female">Female</option>
-        <option value="male">Male</option>
-        <option value="other">Other</option>
-        <option value="prefer_not">Prefer not to say</option>
-      </select>
-      <div className="grid grid-cols-2 gap-3">
-        <input
-          type="number"
-          value={answers.height_cm ?? ''}
-          onChange={(e) => set({ height_cm: parseInt(e.target.value) })}
-          placeholder="Height (cm, optional)"
-          className="px-4 py-3 bg-slate-700/50 border border-slate-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 text-white placeholder-slate-400 text-sm"
-        />
-        <input
-          type="number"
-          value={answers.weight_kg ?? ''}
-          onChange={(e) => set({ weight_kg: parseInt(e.target.value) })}
-          placeholder="Weight (kg, optional)"
-          className="px-4 py-3 bg-slate-700/50 border border-slate-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 text-white placeholder-slate-400 text-sm"
-        />
-      </div>
-      <button
-        onClick={onNext}
-        disabled={!answers.age}
-        className="w-full bg-gradient-to-r from-emerald-500 to-emerald-600 disabled:from-slate-600 disabled:to-slate-700 text-white font-semibold py-3 rounded-lg transition transform hover:scale-[1.02] active:scale-95 disabled:transform-none"
-      >
-        Continue
-      </button>
-    </div>
-  );
-}
-
-function SpecialStep({
-  answers, set, onNext,
-}: {
-  answers: WellnessAnswers;
-  set: (p: Partial<WellnessAnswers>) => void;
-  onNext: () => void;
-}) {
-  const yesNo = (field: 'pregnant' | 'recent_surgery', label: string) => (
-    <div>
-      <p className="text-sm font-medium text-slate-300 mb-2">{label}</p>
-      <div className="flex gap-2">
-        {['yes', 'no'].map((v) => (
-          <button
-            key={v}
-            onClick={() => set({ [field]: v })}
-            className={`flex-1 py-2.5 rounded-lg text-sm font-semibold border transition ${
-              answers[field] === v
-                ? 'bg-emerald-500/20 border-emerald-500 text-emerald-200'
-                : 'border-slate-600 text-slate-300 hover:border-slate-500'
-            }`}
-          >
-            {v === 'yes' ? 'Yes' : 'No'}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-
-  return (
-    <div className="space-y-5">
-      <h3 className="text-lg font-semibold text-white">A few safety questions</h3>
-      {yesNo('pregnant', 'Are you pregnant?')}
-      {yesNo('recent_surgery', 'Have you had surgery or a serious injury recently?')}
-      <div>
-        <p className="text-sm font-medium text-slate-300 mb-2">Current medicines (optional)</p>
-        <input
-          value={answers.medicines ?? ''}
-          onChange={(e) => set({ medicines: e.target.value })}
-          placeholder="List any medicines you take"
-          className="w-full px-4 py-3 bg-slate-700/50 border border-slate-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 text-white placeholder-slate-400 text-sm"
-        />
-      </div>
-      <div>
-        <p className="text-sm font-medium text-slate-300 mb-2">Do you have any of these right now?</p>
-        <div className="grid grid-cols-2 gap-2">
-          {EMERGENCY_OPTIONS.map((o) => (
-            <button
-              key={o.key}
-              onClick={() => set({ emergency_flag: o.key })}
-              className={`py-2.5 px-3 rounded-lg text-xs font-medium border transition text-left ${
-                answers.emergency_flag === o.key
-                  ? 'bg-red-500/20 border-red-500 text-red-200'
-                  : 'border-slate-600 text-slate-300 hover:border-slate-500'
-              }`}
-            >
-              {o.label}
-            </button>
-          ))}
-        </div>
-      </div>
-      <button
-        onClick={onNext}
-        className="w-full bg-gradient-to-r from-emerald-500 to-emerald-600 text-white font-semibold py-3 rounded-lg transition transform hover:scale-[1.02] active:scale-95"
-      >
-        Continue
-      </button>
-    </div>
-  );
-}
-
-function LifestyleStep({
-  answers, set, onFinish,
-}: {
-  answers: WellnessAnswers;
-  set: (p: Partial<WellnessAnswers>) => void;
-  onFinish: (final: WellnessAnswers) => void;
-}) {
-  const yogaLevels = ['Beginner', 'Some experience', 'Experienced'];
-  const timeOptions = ['10 minutes', '20 minutes', '30+ minutes'];
-  const activityLevels = ['Mostly sitting', 'Lightly active', 'Very active'];
-
-  return (
-    <div className="space-y-5">
-      <h3 className="text-lg font-semibold text-white">Your routine</h3>
-      {[
-        { label: 'Yoga experience', options: yogaLevels, field: 'yoga_experience' as const },
-        { label: 'Time available daily', options: timeOptions, field: 'time_available' as const },
-        { label: 'Activity level', options: activityLevels, field: 'activity_level' as const },
-      ].map((group) => (
-        <div key={group.field}>
-          <p className="text-sm font-medium text-slate-300 mb-2">{group.label}</p>
-          <div className="flex flex-wrap gap-2">
-            {group.options.map((o) => (
-              <button
-                key={o}
-                onClick={() => set({ [group.field]: o })}
-                className={`py-2 px-4 rounded-lg text-sm font-medium border transition ${
-                  answers[group.field] === o
-                    ? 'bg-emerald-500/20 border-emerald-500 text-emerald-200'
-                    : 'border-slate-600 text-slate-300 hover:border-slate-500'
+        <div className="flex-1 overflow-y-auto space-y-3 pr-1 mb-4">
+          {messages.map((msg, i) => (
+            <div key={i} className={`flex ${msg.from === 'user' ? 'justify-end' : 'justify-start'}`}>
+              <div
+                className={`max-w-[80%] px-4 py-2.5 rounded-2xl text-sm ${
+                  msg.from === 'user'
+                    ? 'bg-emerald-500/20 border border-emerald-500/30 text-emerald-50'
+                    : 'bg-slate-700/50 border border-slate-600 text-slate-200'
                 }`}
               >
-                {o}
-              </button>
-            ))}
-          </div>
+                <p>{msg.text}</p>
+                {msg.buttons && (
+                  <div className="flex flex-wrap gap-2 mt-3">
+                    {msg.buttons.map((b) => (
+                      <button
+                        key={b.action + b.label}
+                        onClick={() => handleButton(b.action)}
+                        className="bg-emerald-500/20 hover:bg-emerald-500/40 border border-emerald-500/40 text-emerald-100 text-xs font-semibold py-2 px-3 rounded-lg transition"
+                      >
+                        {b.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          ))}
+          <div ref={bottomRef} />
         </div>
-      ))}
-      <button
-        onClick={() => onFinish(answers)}
-        className="w-full bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-white font-semibold py-3 rounded-lg transition transform hover:scale-[1.02] active:scale-95 flex items-center justify-center gap-2"
-      >
-        <CheckCircle2 size={18} />
-        See My Suggestions
-      </button>
-    </div>
-  );
-}
 
-function ResultStep({
-  result, assessments, onToggleShare, onDelete, onRestart,
-}: {
-  result: WellnessResult;
-  assessments: { id: string; shared_with_agent: boolean }[];
-  onToggleShare: (id: string, current: boolean) => void;
-  onDelete: () => void;
-  onRestart: () => void;
-}) {
-  return (
-    <div className="space-y-5">
-      {result.outcome === 'crisis' && (
-        <div className="bg-red-500/15 border-2 border-red-500/50 rounded-xl p-5 text-center space-y-3">
-          <ShieldAlert size={40} className="mx-auto text-red-400" />
-          <p className="text-red-100 text-sm">{result.message}</p>
-          <a href="tel:14416" className="inline-flex items-center gap-2 bg-red-500 hover:bg-red-600 text-white font-bold py-2.5 px-5 rounded-lg transition">
-            <Phone size={16} /> Call Tele-MANAS 14416
-          </a>
+        <div className="flex gap-2 flex-shrink-0">
+          <input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && handleSend()}
+            placeholder={consented ? 'Type your answer…' : 'Please agree above to continue…'}
+            disabled={!consented}
+            className="flex-1 px-4 py-3 bg-slate-700/50 border border-slate-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 text-white placeholder-slate-400 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+          />
+          <button
+            onClick={handleSend}
+            disabled={!consented || !input.trim()}
+            className="bg-gradient-to-r from-emerald-500 to-emerald-600 disabled:from-slate-600 disabled:to-slate-700 disabled:opacity-50 text-white rounded-lg px-4 transition"
+          >
+            <Send size={18} />
+          </button>
         </div>
-      )}
+      </div>
 
-      {result.outcome === 'emergency' && (
-        <div className="bg-red-500/15 border-2 border-red-500/50 rounded-xl p-5 text-center space-y-3">
-          <ShieldAlert size={40} className="mx-auto text-red-400" />
-          <p className="text-red-100 text-sm">{result.message}</p>
-          <a href="tel:112" className="inline-flex items-center gap-2 bg-red-500 hover:bg-red-600 text-white font-bold py-2.5 px-5 rounded-lg transition">
-            <Phone size={16} /> Call 112
-          </a>
-        </div>
-      )}
+      {result && (
+        <div className="space-y-4">
+          {(result.outcome === 'crisis' || result.outcome === 'emergency') && (
+            <div className="bg-red-500/15 border-2 border-red-500/50 rounded-xl p-5 text-center space-y-3">
+              <ShieldAlert size={36} className="mx-auto text-red-400" />
+              <p className="text-red-100 text-sm">{result.message}</p>
+              <a
+                href={`tel:${result.outcome === 'crisis' ? '14416' : '112'}`}
+                className="inline-flex items-center gap-2 bg-red-500 hover:bg-red-600 text-white font-bold py-2.5 px-5 rounded-lg transition"
+              >
+                <Phone size={16} /> Call {result.outcome === 'crisis' ? 'Tele-MANAS 14416' : '112'}
+              </a>
+            </div>
+          )}
 
-      {result.outcome === 'refer_doctor' && (
-        <div className="bg-amber-500/15 border-2 border-amber-500/50 rounded-xl p-5 text-center space-y-3">
-          <AlertTriangle size={36} className="mx-auto text-amber-400" />
-          <p className="text-amber-100 text-sm">{result.message}</p>
-        </div>
-      )}
+          {result.outcome === 'refer_doctor' && (
+            <div className="bg-amber-500/15 border-2 border-amber-500/50 rounded-xl p-5 text-center space-y-2">
+              <AlertTriangle size={32} className="mx-auto text-amber-400" />
+              <p className="text-amber-100 text-sm">{result.message}</p>
+            </div>
+          )}
 
-      {result.outcome === 'routine' && (
-        <>
-          <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-4">
-            <p className="text-sm text-emerald-100/90">{result.message}</p>
-          </div>
-          <div className="space-y-4">
-            {result.exercises.map((ex) => (
-              <ExerciseCard key={ex.id} exercise={ex} />
-            ))}
-          </div>
-        </>
-      )}
+          {result.outcome === 'routine' && result.exercises.map((ex) => (
+            <ExerciseCard key={ex.id} exercise={ex} />
+          ))}
 
-      {assessments.length > 0 && (
-        <div className="bg-slate-800/50 rounded-xl p-4 border border-slate-700/50 space-y-3">
-          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Privacy</p>
-          {assessments.map((a) => (
-            <div key={a.id} className="flex items-center justify-between gap-2">
-              <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-300">
+          <div className="bg-slate-800/50 rounded-xl p-4 border border-slate-700/50 space-y-3 max-w-2xl mx-auto">
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Privacy</p>
+            {assessments.map((a) => (
+              <label key={a.id} className="flex items-center gap-2 cursor-pointer text-xs text-slate-300">
                 <input
                   type="checkbox"
                   checked={a.shared_with_agent}
-                  onChange={() => onToggleShare(a.id, a.shared_with_agent)}
+                  onChange={() => toggleShare(a.id, a.shared_with_agent)}
                   className="w-3.5 h-3.5 accent-emerald-500"
                 />
                 Share this assessment with my agent
               </label>
-            </div>
-          ))}
-          <button
-            onClick={onDelete}
-            className="flex items-center gap-2 text-xs text-red-400 hover:text-red-300 transition"
-          >
-            <Trash2 size={14} /> Delete my health data
-          </button>
+            ))}
+            <button
+              onClick={deleteMyData}
+              className="flex items-center gap-2 text-xs text-red-400 hover:text-red-300 transition"
+            >
+              <Trash2 size={14} /> Delete my health data
+            </button>
+          </div>
         </div>
       )}
-
-      <button
-        onClick={onRestart}
-        className="w-full bg-slate-700 hover:bg-slate-600 text-white font-semibold py-3 rounded-lg transition"
-      >
-        Start Over
-      </button>
     </div>
   );
 }
 
 function ExerciseCard({ exercise }: { exercise: Exercise }) {
   return (
-    <div className="bg-slate-800/60 rounded-xl border border-slate-700/50 overflow-hidden">
+    <div className="bg-slate-800/60 rounded-xl border border-slate-700/50 overflow-hidden max-w-2xl mx-auto w-full">
       <div className="p-5">
         <div className="flex items-start justify-between gap-3 mb-3">
           <h4 className="font-bold text-white">{exercise.name}</h4>
@@ -703,7 +621,6 @@ export function WellnessLocked({ onLockedClick }: { onLockedClick: () => void })
       >
         Upgrade to VIP
       </button>
-      <Loader2 size={0} className="hidden" />
     </div>
   );
 }
