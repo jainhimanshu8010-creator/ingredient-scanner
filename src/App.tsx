@@ -22,20 +22,20 @@ function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
-  const [sessionAccessToken, setSessionAccessToken] = useState<string | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [currentView, setCurrentView] = useState<'scanner' | 'diet' | 'chat' | 'profile'>('scanner');
   const [showPricing, setShowPricing] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [paymentBusy, setPaymentBusy] = useState(false);
   const [subscribedPlanName, setSubscribedPlanName] = useState<string | null>(null);
-  const { subscription, isPremium, subscribe, cancel, refresh: refreshSubscription } = useSubscription(sessionAccessToken);
+  const { subscription, isPremium, subscribe, cancel, refresh: refreshSubscription } = useSubscription();
+  const isVip = isPremium || isAdmin;
 
   useEffect(() => {
     (async () => {
       try {
         const { data: sessionData } = await supabase.auth.getSession();
         if (sessionData.session?.user) {
-          setSessionAccessToken(sessionData.session.access_token);
           const { data: userData } = await supabase
             .from('users')
             .select('*')
@@ -43,6 +43,13 @@ function App() {
             .single();
           if (userData) {
             setUser(userData);
+            const { data: roleData } = await supabase
+              .from('user_roles')
+              .select('role')
+              .eq('user_id', userData.id)
+              .eq('role', 'admin')
+              .maybeSingle();
+            setIsAdmin(!!roleData);
           }
         }
       } catch (err) {
@@ -102,6 +109,7 @@ function App() {
   const handleLogout = async () => {
     await supabase.auth.signOut();
     setUser(null);
+    setIsAdmin(false);
   };
 
   const openPricing = () => setShowPricing(true);
@@ -182,7 +190,7 @@ function App() {
                     : 'text-slate-300 hover:text-white'
                 }`}
               >
-                {isPremium ? (
+                {isVip ? (
                   <Apple size={14} className="inline mr-1" />
                 ) : (
                   <Lock size={14} className="inline mr-1" />
@@ -197,7 +205,7 @@ function App() {
                     : 'text-slate-300 hover:text-white'
                 }`}
               >
-                {isPremium ? (
+                {isVip ? (
                   <MessageCircle size={14} className="inline mr-1" />
                 ) : (
                   <Lock size={14} className="inline mr-1" />
@@ -227,7 +235,7 @@ function App() {
         </div>
 
         {/* Membership box: VIP for premium subscribers, free member card otherwise */}
-        {isPremium ? (
+        {isVip ? (
           <div className="mb-10 bg-gradient-to-r from-amber-600/30 via-amber-500/25 to-orange-600/30 backdrop-blur-xl rounded-2xl overflow-hidden border border-amber-500/40 shadow-2xl hover:shadow-amber-500/30 transition duration-300">
             <div className="relative overflow-hidden p-6 md:p-8">
               <div className="absolute inset-0 overflow-hidden pointer-events-none">
@@ -332,12 +340,12 @@ function App() {
 
         {/* Diet Plans View */}
         {currentView === 'diet' && (
-          <DietPlansPage userId={user.id} onLockedClick={openPricing} />
+          <DietPlansPage userId={user.id} hasAccess={isVip} onLockedClick={openPricing} />
         )}
 
         {/* Agent Chat View */}
         {currentView === 'chat' && (
-          <AgentChat userId={user.id} onLockedClick={openPricing} />
+          <AgentChat userId={user.id} hasAccess={isVip} onLockedClick={openPricing} />
         )}
 
         {/* Profile View */}
@@ -345,6 +353,7 @@ function App() {
           <ProfilePage
             user={user}
             isPremium={isPremium}
+            isAdmin={isAdmin}
             subscription={subscription}
             onCancelSubscription={handleCancelSubscription}
             onUpgrade={openPricing}

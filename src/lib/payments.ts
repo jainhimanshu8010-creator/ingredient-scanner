@@ -56,6 +56,9 @@ export async function processPayment(
   const body = await response.json().catch(() => null);
 
   if (!response.ok || !body?.success) {
+    if (response.status === 401) {
+      return { success: false, error: 'Your session has expired. Please log in again.' };
+    }
     return { success: false, error: body?.error ?? 'Payment failed' };
   }
 
@@ -83,6 +86,9 @@ export async function cancelDemoSubscription(userAccessToken: string): Promise<{
   const body = await response.json().catch(() => null);
 
   if (!response.ok || !body?.success) {
+    if (response.status === 401) {
+      return { success: false, error: 'Your session has expired. Please log in again.' };
+    }
     return { success: false, error: body?.error ?? 'Failed to cancel subscription' };
   }
 

@@ -11,14 +11,14 @@ type ChatMessage = {
 
 type AgentChatProps = {
   userId: string;
+  hasAccess: boolean;
   onLockedClick: () => void;
 };
 
-export function AgentChat({ userId, onLockedClick }: AgentChatProps) {
+export function AgentChat({ userId, hasAccess, onLockedClick }: AgentChatProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
@@ -27,11 +27,9 @@ export function AgentChat({ userId, onLockedClick }: AgentChatProps) {
       .select('id, sender_id, content, created_at')
       .order('created_at', { ascending: true });
     if (err) {
-      setError('Chat is available for VIP members');
       setMessages([]);
       return;
     }
-    setError(null);
     setMessages((data as ChatMessage[]) ?? []);
   }, []);
 
@@ -51,7 +49,7 @@ export function AgentChat({ userId, onLockedClick }: AgentChatProps) {
       .from('chat_messages')
       .insert({ sender_id: userId, content });
     if (sendErr) {
-      setError('Message could not be sent');
+      console.error('Message could not be sent', sendErr);
     } else {
       setDraft('');
       await load();
@@ -71,10 +69,10 @@ export function AgentChat({ userId, onLockedClick }: AgentChatProps) {
         </div>
       </div>
 
-      {error ? (
+      {!hasAccess ? (
         <div className="text-center py-12">
           <Lock size={40} className="mx-auto text-amber-400 mb-4" />
-          <p className="text-slate-300 mb-4">{error}</p>
+          <p className="text-slate-300 mb-4">Chat with Verified Agents is a VIP feature</p>
           <button
             onClick={onLockedClick}
             className="bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-semibold py-2 px-6 rounded-lg transition transform hover:scale-105 active:scale-95"

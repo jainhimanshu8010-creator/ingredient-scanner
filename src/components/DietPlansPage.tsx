@@ -22,10 +22,11 @@ interface SavedDietPlan extends DietPlan {
 
 interface DietPlansPageProps {
   userId: string;
+  hasAccess: boolean;
   onLockedClick: () => void;
 }
 
-export function DietPlansPage({ userId, onLockedClick }: DietPlansPageProps) {
+export function DietPlansPage({ userId, hasAccess, onLockedClick }: DietPlansPageProps) {
   const [view, setView] = useState<'list' | 'form' | 'display'>('list');
   const [selectedPlan, setSelectedPlan] = useState<SavedDietPlan | null>(null);
   const [dietProfile, setDietProfile] = useState<any>(null);
@@ -132,13 +133,13 @@ export function DietPlansPage({ userId, onLockedClick }: DietPlansPageProps) {
       {/* Content */}
       <div className="bg-gradient-to-b from-slate-800/50 to-slate-900/50 backdrop-blur-xl rounded-2xl border border-slate-700/50 p-8">
         {view === 'list' && (
-          <PremiumGate onLockedClick={onLockedClick}>
+          <PremiumGate hasAccess={hasAccess} onLockedClick={onLockedClick}>
             <DietPlansList userId={userId} onSelectPlan={handleSelectPlan} />
           </PremiumGate>
         )}
 
         {view === 'form' && (
-          <PremiumGate onLockedClick={onLockedClick}>
+          <PremiumGate hasAccess={hasAccess} onLockedClick={onLockedClick}>
             <DietProfileForm
               userId={userId}
               onProfileCreated={handleDietProfileCreated}
@@ -164,7 +165,10 @@ export function DietPlansPage({ userId, onLockedClick }: DietPlansPageProps) {
   );
 }
 
-function PremiumGate({ children, onLockedClick }: { children: React.ReactNode; onLockedClick: () => void }) {
+function PremiumGate({ children, hasAccess, onLockedClick }: { children: React.ReactNode; hasAccess: boolean; onLockedClick: () => void }) {
+  if (hasAccess) {
+    return <>{children}</>;
+  }
   return (
     <div className="relative">
       {children}
