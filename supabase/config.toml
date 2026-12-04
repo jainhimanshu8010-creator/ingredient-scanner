@@ -1,0 +1,7 @@
+project_id = "health-scanner-app"
+
+[functions.demo-subscribe]
+verify_jwt = true
+
+[functions.demo-cancel]
+verify_jwt = true

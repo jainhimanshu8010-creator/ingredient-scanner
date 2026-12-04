@@ -4,9 +4,15 @@ import { ProductDetails } from './components/ProductDetails';
 import { LoginPage } from './components/LoginPage';
 import { LanguageSelector } from './components/LanguageSelector';
 import { DietPlansPage } from './components/DietPlansPage';
+import { PricingPage } from './components/PricingPage';
+import { PaymentResultModal } from './components/PaymentResultModal';
+import { AgentChat } from './components/AgentChat';
+import { ProfilePage } from './components/ProfilePage';
+import { useSubscription } from './hooks/useSubscription';
 import { supabase, Product, Ingredient, User } from './lib/supabase';
 import { useLanguage } from './contexts/LanguageContext';
-import { Loader2, LogOut, Leaf, Apple, Crown, Heart } from 'lucide-react';
+import { Loader2, LogOut, Leaf, Apple, Crown, Lock, Sparkles, MessageCircle, UserCircle } from 'lucide-react';
+import type { Plan } from './lib/payments';
 
 function App() {
   const { t } = useLanguage();
@@ -16,13 +22,20 @@ function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
-  const [currentView, setCurrentView] = useState<'scanner' | 'diet'>('scanner');
+  const [sessionAccessToken, setSessionAccessToken] = useState<string | null>(null);
+  const [currentView, setCurrentView] = useState<'scanner' | 'diet' | 'chat' | 'profile'>('scanner');
+  const [showPricing, setShowPricing] = useState(false);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [paymentBusy, setPaymentBusy] = useState(false);
+  const [subscribedPlanName, setSubscribedPlanName] = useState<string | null>(null);
+  const { subscription, isPremium, subscribe, cancel, refresh: refreshSubscription } = useSubscription(sessionAccessToken);
 
   useEffect(() => {
     (async () => {
       try {
         const { data: sessionData } = await supabase.auth.getSession();
         if (sessionData.session?.user) {
+          setSessionAccessToken(sessionData.session.access_token);
           const { data: userData } = await supabase
             .from('users')
             .select('*')
@@ -91,6 +104,27 @@ function App() {
     setUser(null);
   };
 
+  const openPricing = () => setShowPricing(true);
+
+  const handleSelectPlan = async (plan: Plan, outcome: 'success' | 'failure') => {
+    setPaymentBusy(true);
+    setPaymentError(null);
+    const result = await subscribe(plan, outcome);
+    setPaymentBusy(false);
+    if (result.success) {
+      setSubscribedPlanName(plan.name);
+      return { success: true };
+    }
+    setPaymentError(result.error ?? 'Payment failed');
+    return { success: false, error: result.error };
+  };
+
+  const handleCancelSubscription = async () => {
+    setPaymentBusy(true);
+    await cancel();
+    setPaymentBusy(false);
+  };
+
   if (authLoading) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-800 flex items-center justify-center">
@@ -148,8 +182,38 @@ function App() {
                     : 'text-slate-300 hover:text-white'
                 }`}
               >
-                <Apple size={14} className="inline mr-1" />
+                {isPremium ? (
+                  <Apple size={14} className="inline mr-1" />
+                ) : (
+                  <Lock size={14} className="inline mr-1" />
+                )}
                 Diet Plans
+              </button>
+              <button
+                onClick={() => { setCurrentView('chat'); setProduct(null); }}
+                className={`px-3 py-2 rounded font-semibold transition text-xs md:text-sm ${
+                  currentView === 'chat'
+                    ? 'bg-emerald-500 text-white'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                {isPremium ? (
+                  <MessageCircle size={14} className="inline mr-1" />
+                ) : (
+                  <Lock size={14} className="inline mr-1" />
+                )}
+                Agent Chat
+              </button>
+              <button
+                onClick={() => { setCurrentView('profile'); setProduct(null); }}
+                className={`px-3 py-2 rounded font-semibold transition text-xs md:text-sm ${
+                  currentView === 'profile'
+                    ? 'bg-emerald-500 text-white'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <UserCircle size={14} className="inline mr-1" />
+                Profile
               </button>
             </div>
             <button
@@ -162,42 +226,70 @@ function App() {
           </div>
         </div>
 
-        {/* VIP Welcome Box */}
-        <div className="mb-10 bg-gradient-to-r from-amber-600/30 via-amber-500/25 to-orange-600/30 backdrop-blur-xl rounded-2xl overflow-hidden border border-amber-500/40 shadow-2xl hover:shadow-amber-500/30 transition duration-300">
-          <div className="relative overflow-hidden p-6 md:p-8">
-            <div className="absolute inset-0 overflow-hidden pointer-events-none">
-              <div className="absolute -top-20 -right-20 w-40 h-40 bg-amber-400 rounded-full mix-blend-multiply filter blur-3xl opacity-15 animate-pulse"></div>
-              <div className="absolute -bottom-20 -left-20 w-40 h-40 bg-orange-400 rounded-full mix-blend-multiply filter blur-3xl opacity-15 animate-pulse delay-2000"></div>
-            </div>
+        {/* Membership box: VIP for premium subscribers, free member card otherwise */}
+        {isPremium ? (
+          <div className="mb-10 bg-gradient-to-r from-amber-600/30 via-amber-500/25 to-orange-600/30 backdrop-blur-xl rounded-2xl overflow-hidden border border-amber-500/40 shadow-2xl hover:shadow-amber-500/30 transition duration-300">
+            <div className="relative overflow-hidden p-6 md:p-8">
+              <div className="absolute inset-0 overflow-hidden pointer-events-none">
+                <div className="absolute -top-20 -right-20 w-40 h-40 bg-amber-400 rounded-full mix-blend-multiply filter blur-3xl opacity-15 animate-pulse"></div>
+                <div className="absolute -bottom-20 -left-20 w-40 h-40 bg-orange-400 rounded-full mix-blend-multiply filter blur-3xl opacity-15 animate-pulse delay-2000"></div>
+              </div>
 
-            <div className="relative z-10 flex items-center gap-4 md:gap-6">
+              <div className="relative z-10 flex items-center gap-4 md:gap-6">
+                <div className="flex-shrink-0">
+                  <div className="flex items-center justify-center w-16 h-16 md:w-20 md:h-20 bg-gradient-to-br from-amber-400 to-orange-500 rounded-full shadow-lg">
+                    <Crown className="w-8 h-8 md:w-10 md:h-10 text-white drop-shadow-lg" />
+                  </div>
+                </div>
+
+                <div className="flex-grow min-w-0">
+                  <div className="flex items-baseline gap-2 mb-1">
+                    <span className="text-xs md:text-sm font-semibold text-amber-300 uppercase tracking-widest">VIP Member</span>
+                  </div>
+                  <h2 className="text-2xl md:text-3xl font-bold text-white mb-1 truncate">{user.name}</h2>
+                  <p className="text-amber-100/70 text-xs md:text-sm">Premium member • Personalized wellness journey</p>
+                </div>
+
+                <div className="hidden lg:flex items-center gap-3">
+                  <div className="bg-white/5 backdrop-blur rounded-lg px-3 py-2 border border-white/10">
+                    <p className="text-xs text-slate-400">Status</p>
+                    <p className="text-sm font-bold text-amber-300">Premium</p>
+                  </div>
+                  <div className="bg-white/5 backdrop-blur rounded-lg px-3 py-2 border border-white/10">
+                    <p className="text-xs text-slate-400">Access</p>
+                    <p className="text-sm font-bold text-emerald-400">Full</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="mb-10 bg-gradient-to-r from-slate-800/60 to-slate-900/60 backdrop-blur-xl rounded-2xl overflow-hidden border border-slate-700/50 shadow-xl transition duration-300">
+            <div className="p-6 md:p-8 flex items-center gap-4 md:gap-6">
               <div className="flex-shrink-0">
-                <div className="flex items-center justify-center w-16 h-16 md:w-20 md:h-20 bg-gradient-to-br from-amber-400 to-orange-500 rounded-full shadow-lg">
-                  <Crown className="w-8 h-8 md:w-10 md:h-10 text-white drop-shadow-lg" />
+                <div className="flex items-center justify-center w-16 h-16 md:w-20 md:h-20 bg-gradient-to-br from-slate-600 to-slate-700 rounded-full shadow-lg">
+                  <UserCircle className="w-8 h-8 md:w-10 md:h-10 text-slate-300" />
                 </div>
               </div>
 
               <div className="flex-grow min-w-0">
                 <div className="flex items-baseline gap-2 mb-1">
-                  <span className="text-xs md:text-sm font-semibold text-amber-300 uppercase tracking-widest">VIP Member</span>
+                  <span className="text-xs md:text-sm font-semibold text-slate-400 uppercase tracking-widest">Free Member</span>
                 </div>
                 <h2 className="text-2xl md:text-3xl font-bold text-white mb-1 truncate">{user.name}</h2>
-                <p className="text-amber-100/70 text-xs md:text-sm">Premium member • Personalized wellness journey</p>
+                <p className="text-slate-400 text-xs md:text-sm">Upgrade to unlock diet plans and agent chat</p>
               </div>
 
-              <div className="hidden lg:flex items-center gap-3">
-                <div className="bg-white/5 backdrop-blur rounded-lg px-3 py-2 border border-white/10">
-                  <p className="text-xs text-slate-400">Status</p>
-                  <p className="text-sm font-bold text-amber-300">Premium</p>
-                </div>
-                <div className="bg-white/5 backdrop-blur rounded-lg px-3 py-2 border border-white/10">
-                  <p className="text-xs text-slate-400">Access</p>
-                  <p className="text-sm font-bold text-emerald-400">Full</p>
-                </div>
-              </div>
+              <button
+                onClick={openPricing}
+                className="flex-shrink-0 flex items-center gap-2 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-semibold py-2.5 px-4 md:px-6 rounded-lg transition duration-300 transform hover:scale-105 active:scale-95 shadow-lg text-xs md:text-sm"
+              >
+                <Sparkles size={16} />
+                Upgrade to VIP
+              </button>
             </div>
           </div>
-        </div>
+        )}
 
         {loading && (
           <div className="flex flex-col items-center justify-center py-16">
@@ -240,8 +332,47 @@ function App() {
 
         {/* Diet Plans View */}
         {currentView === 'diet' && (
-          <DietPlansPage userId={user.id} />
+          <DietPlansPage userId={user.id} onLockedClick={openPricing} />
         )}
+
+        {/* Agent Chat View */}
+        {currentView === 'chat' && (
+          <AgentChat userId={user.id} onLockedClick={openPricing} />
+        )}
+
+        {/* Profile View */}
+        {currentView === 'profile' && (
+          <ProfilePage
+            user={user}
+            isPremium={isPremium}
+            subscription={subscription}
+            onCancelSubscription={handleCancelSubscription}
+            onUpgrade={openPricing}
+            cancelling={paymentBusy}
+          />
+        )}
+
+      {showPricing && (
+        <PricingPage onSelectPlan={handleSelectPlan} onClose={() => setShowPricing(false)} />
+      )}
+
+      {subscribedPlanName && (
+        <PaymentResultModal
+          planName={subscribedPlanName}
+          error={null}
+          busy={false}
+          onDone={() => { setSubscribedPlanName(null); refreshSubscription(); }}
+        />
+      )}
+
+      {paymentError && (
+        <PaymentResultModal
+          planName=""
+          error={paymentError}
+          busy={false}
+          onDone={() => setPaymentError(null)}
+        />
+      )}
       </div>
     </div>
   );

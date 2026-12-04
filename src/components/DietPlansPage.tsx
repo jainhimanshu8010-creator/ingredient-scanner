@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Apple, Plus, ChevronLeft } from 'lucide-react';
+import { Apple, Plus, ChevronLeft, Lock } from 'lucide-react';
 import { DietProfileForm } from './DietProfileForm';
 import { DietPlansList } from './DietPlansList';
 import { DietPlanDisplay } from './DietPlanDisplay';
@@ -22,9 +22,10 @@ interface SavedDietPlan extends DietPlan {
 
 interface DietPlansPageProps {
   userId: string;
+  onLockedClick: () => void;
 }
 
-export function DietPlansPage({ userId }: DietPlansPageProps) {
+export function DietPlansPage({ userId, onLockedClick }: DietPlansPageProps) {
   const [view, setView] = useState<'list' | 'form' | 'display'>('list');
   const [selectedPlan, setSelectedPlan] = useState<SavedDietPlan | null>(null);
   const [dietProfile, setDietProfile] = useState<any>(null);
@@ -130,14 +131,20 @@ export function DietPlansPage({ userId }: DietPlansPageProps) {
 
       {/* Content */}
       <div className="bg-gradient-to-b from-slate-800/50 to-slate-900/50 backdrop-blur-xl rounded-2xl border border-slate-700/50 p-8">
-        {view === 'list' && <DietPlansList userId={userId} onSelectPlan={handleSelectPlan} />}
+        {view === 'list' && (
+          <PremiumGate onLockedClick={onLockedClick}>
+            <DietPlansList userId={userId} onSelectPlan={handleSelectPlan} />
+          </PremiumGate>
+        )}
 
         {view === 'form' && (
-          <DietProfileForm
-            userId={userId}
-            onProfileCreated={handleDietProfileCreated}
-            onCancel={handleBackToList}
-          />
+          <PremiumGate onLockedClick={onLockedClick}>
+            <DietProfileForm
+              userId={userId}
+              onProfileCreated={handleDietProfileCreated}
+              onCancel={handleBackToList}
+            />
+          </PremiumGate>
         )}
 
         {view === 'display' && selectedPlan && selectedPlan.profile && (
@@ -152,6 +159,27 @@ export function DietPlansPage({ userId }: DietPlansPageProps) {
             />
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+function PremiumGate({ children, onLockedClick }: { children: React.ReactNode; onLockedClick: () => void }) {
+  return (
+    <div className="relative">
+      {children}
+      <div
+        className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-slate-900/80 backdrop-blur-md rounded-xl cursor-pointer"
+        onClick={onLockedClick}
+      >
+        <div className="bg-slate-800 border border-amber-500/40 rounded-xl p-6 shadow-2xl text-center max-w-xs">
+          <Lock size={36} className="mx-auto text-amber-400 mb-3" />
+          <p className="text-white font-semibold mb-1">Diet Plans are a VIP feature</p>
+          <p className="text-slate-400 text-xs mb-4">Upgrade to VIP to create and view personalized diet plans</p>
+          <span className="inline-block bg-gradient-to-r from-amber-500 to-orange-500 text-white text-sm font-semibold py-2 px-5 rounded-lg">
+            Upgrade to VIP
+          </span>
+        </div>
       </div>
     </div>
   );

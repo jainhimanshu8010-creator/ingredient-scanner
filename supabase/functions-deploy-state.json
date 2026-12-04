@@ -1,0 +1,13 @@
+{
+  "projectId": "65333548",
+  "functions": {
+    "demo-cancel": {
+      "hasChanged": false,
+      "hash": "06b15b649eee200887cc38e7d157486b75519666451d46296f96551aad61d955"
+    },
+    "demo-subscribe": {
+      "hasChanged": false,
+      "hash": "d46a81dd2e9abcea08ae2d62d5f3099a1e2baca6f2d95b16d6691c1e4f6bfb1d"
+    }
+  }
+}
