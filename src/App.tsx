@@ -8,10 +8,12 @@ import { PricingPage } from './components/PricingPage';
 import { PaymentResultModal } from './components/PaymentResultModal';
 import { AgentChat } from './components/AgentChat';
 import { ProfilePage } from './components/ProfilePage';
+import { WellnessAssistant, WellnessLocked } from './components/WellnessAssistant';
+import { AdminPanel } from './components/AdminPanel';
 import { useSubscription } from './hooks/useSubscription';
 import { supabase, Product, Ingredient, User } from './lib/supabase';
 import { useLanguage } from './contexts/LanguageContext';
-import { Loader2, LogOut, Leaf, Apple, Crown, Lock, Sparkles, MessageCircle, UserCircle } from 'lucide-react';
+import { Loader2, LogOut, Leaf, Apple, Crown, Lock, Sparkles, MessageCircle, UserCircle, HeartPulse, Settings } from 'lucide-react';
 import type { Plan } from './lib/payments';
 
 function App() {
@@ -23,7 +25,7 @@ function App() {
   const [error, setError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [currentView, setCurrentView] = useState<'scanner' | 'diet' | 'chat' | 'profile'>('scanner');
+  const [currentView, setCurrentView] = useState<'scanner' | 'diet' | 'chat' | 'wellness' | 'profile' | 'admin'>('scanner');
   const [showPricing, setShowPricing] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [paymentBusy, setPaymentBusy] = useState(false);
@@ -213,6 +215,34 @@ function App() {
                 Agent Chat
               </button>
               <button
+                onClick={() => { setCurrentView('wellness'); setProduct(null); }}
+                className={`px-3 py-2 rounded font-semibold transition text-xs md:text-sm ${
+                  currentView === 'wellness'
+                    ? 'bg-emerald-500 text-white'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                {isVip ? (
+                  <HeartPulse size={14} className="inline mr-1" />
+                ) : (
+                  <Lock size={14} className="inline mr-1" />
+                )}
+                Wellness
+              </button>
+              {isAdmin && (
+                <button
+                  onClick={() => { setCurrentView('admin'); setProduct(null); }}
+                  className={`px-3 py-2 rounded font-semibold transition text-xs md:text-sm ${
+                    currentView === 'admin'
+                      ? 'bg-emerald-500 text-white'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <Settings size={14} className="inline mr-1" />
+                  Admin
+                </button>
+              )}
+              <button
                 onClick={() => { setCurrentView('profile'); setProduct(null); }}
                 className={`px-3 py-2 rounded font-semibold transition text-xs md:text-sm ${
                   currentView === 'profile'
@@ -347,6 +377,14 @@ function App() {
         {currentView === 'chat' && (
           <AgentChat userId={user.id} hasAccess={isVip} onLockedClick={openPricing} />
         )}
+
+        {/* Wellness Assistant View */}
+        {currentView === 'wellness' && (
+          isVip ? <WellnessAssistant userId={user.id} /> : <WellnessLocked onLockedClick={openPricing} />
+        )}
+
+        {/* Admin Panel View */}
+        {currentView === 'admin' && isAdmin && <AdminPanel />}
 
         {/* Profile View */}
         {currentView === 'profile' && (
