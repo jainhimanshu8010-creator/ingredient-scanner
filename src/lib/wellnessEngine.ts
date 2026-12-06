@@ -61,12 +61,40 @@ export const CONDITION_OPTIONS = [
 
 export const PROBLEM_OPTIONS = [
   { key: 'back_pain', label: 'Back pain' },
-  { key: 'neck_pain', label: 'Neck pain' },
-  { key: 'stress', label: 'Stress' },
+  { key: 'neck_pain', label: 'Neck/shoulder pain' },
+  { key: 'stress', label: 'Stress/anxiety' },
   { key: 'poor_sleep', label: 'Poor sleep' },
   { key: 'digestion', label: 'Digestion' },
+  { key: 'low_energy', label: 'Low energy' },
   { key: 'other', label: 'Other' },
 ];
+
+export const PROBLEM_LABELS: Record<string, string> = Object.fromEntries(
+  PROBLEM_OPTIONS.map((p) => [p.key, p.label])
+);
+
+export function whyItSuits(exercise: Exercise, problemKey: string): string {
+  const problem = PROBLEM_LABELS[problemKey] ?? problemKey;
+  const reason: Record<string, string> = {
+    back_pain: 'gentle spinal movement and release for back tension',
+    neck_pain: 'slow, supported movement that eases neck and shoulder tightness',
+    stress: 'calms the nervous system and slows the breath',
+    poor_sleep: 'relaxes the body and prepares it for rest',
+    digestion: 'stimulates digestion and relieves bloating',
+    low_energy: 'restores alertness and gentle circulation',
+  };
+  return `Chosen for you because it offers ${reason[problemKey] ?? 'gentle, appropriate support'} for ${problem.toLowerCase()}.`;
+}
+
+// One meditation/breathing practice plus aasans, per the recommendation shape.
+export function pickRoutine(library: Exercise[], problemKey: string, conditions: Set<string>): Exercise[] {
+  const safe = library.filter(
+    (ex) => ex.approved && ex.suitable_for.includes(problemKey) && !ex.avoid_conditions.some((c) => c && conditions.has(c))
+  );
+  const breathwork = safe.find((ex) => /anulom|bhramari|breath|meditation/i.test(ex.name));
+  const aasans = safe.filter((ex) => ex !== breathwork).slice(0, 5);
+  return breathwork ? [breathwork, ...aasans] : aasans;
+}
 
 const EMERGENCY_PATTERNS: { pattern: RegExp; flag: string }[] = [
   { pattern: /chest pain/i, flag: 'chest_pain' },
