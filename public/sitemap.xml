@@ -1,27 +1,27 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>/</loc>
+    <loc>https://barcode-ingredient-q-5mxi.bolt.host/</loc>
     <changefreq>monthly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>/privacy</loc>
+    <loc>https://barcode-ingredient-q-5mxi.bolt.host/privacy</loc>
     <changefreq>yearly</changefreq>
     <priority>0.3</priority>
   </url>
   <url>
-    <loc>/terms</loc>
+    <loc>https://barcode-ingredient-q-5mxi.bolt.host/terms</loc>
     <changefreq>yearly</changefreq>
     <priority>0.3</priority>
   </url>
   <url>
-    <loc>/disclaimer</loc>
+    <loc>https://barcode-ingredient-q-5mxi.bolt.host/disclaimer</loc>
     <changefreq>yearly</changefreq>
     <priority>0.3</priority>
   </url>
   <url>
-    <loc>/contact</loc>
+    <loc>https://barcode-ingredient-q-5mxi.bolt.host/contact</loc>
     <changefreq>yearly</changefreq>
     <priority>0.3</priority>
   </url>

@@ -5,8 +5,8 @@
 - App: login, barcode scanning, diet plans, guided wellness chat, and agent chat; in testing phase.
 - Subscription: free-by-default users; premium ("VIP") via demo payments only. Free users see locks routing to pricing; premium gets Diet Plans and Agent Chat.
 - Agent Chat is a guided, rule-based wellness chat (no external AI API); VIP-only, admins always allowed. Standalone Wellness tab removed; its data, `exercise_library` table, and admin exercise manager (in Admin tab) remain.
-- New public landing page at "/" (no login required): hero ("Scan a barcode. Understand your health."), 2-line app description, features (Barcode Scanner, Diet Plans, guided Wellness Chat with exercise/meditation videos, Verified Agent Support), 3 how-it-works steps, FAQ incl. "does not replace a doctor" line, footer with public Privacy Policy, Terms, Disclaimer, Contact Us pages (real content, no login).
-- "Login / Sign up" buttons open the existing login page; `/login` is now also an SPA route to it. Logged-in users opening "/" go straight to the app.
+- Public landing page at "/" (no login required): hero ("Scan a barcode. Understand your health."), 2-line app description, features (Barcode Scanner, Diet Plans, guided Wellness Chat with exercise/meditation videos, Verified Agent Support), 3 how-it-works steps, FAQ incl. "does not replace a doctor" line, footer with public Privacy Policy, Terms, Disclaimer, Contact Us pages (real content, no login).
+- "Login / Sign up" buttons open the existing login page; `/login` is also an SPA route. Logged-in users opening "/" go straight to the app.
 
 ## Brand personality & voice
 
@@ -38,11 +38,12 @@
   - Recommendations DB-driven: only `approved` `exercise_library` entries, 1 meditation/breathing + 3–5 aasans, excluding condition conflicts; seeded entries have no video links.
   - Follow-up buttons: "Suggest something else", "Start a new problem", "Save this plan"; "Talk to a verified agent" triggers human agent chat.
 - Privacy: users read only own chat/answers; "Share this assessment with my agent" opt-in retained; "Delete my health data" button retained.
-- SEO: `robots.txt` and `sitemap.xml` list only public pages (home + 4 legal pages); no private app pages listed. Built with relative routing since no custom domain exists yet.
+- SEO: `robots.txt` and `sitemap.xml` list only public pages (home + 4 legal pages); no private app pages listed.
+- Published domain is `https://barcode-ingredient-q-5mxi.bolt.host` — baked into sitemap.xml (absolute URLs), robots.txt (Sitemap line), and canonical/OG tags in index.html. Nothing else changed.
 
 ## Open questions & assumptions
 
-- No published URL yet — after Publish, bake the real domain into sitemap.xml and canonical/OG tags; tell user the public URL and sitemap URL.
+- Domain now baked in; remaining SEO verification: confirm sitemap is crawlable and pages index correctly at the live URL.
 - First admin must be bootstrapped manually by inserting an `admin` row into `user_roles` (no admin UI for role assignment).
 - Migration path/timeline for real payments vs. existing demo subscribers (is_demo = true) decided in principle but undefined.
 - Assumed Supabase backend (auth, RLS, edge functions, SQL editor) — confirm if platform changes.

@@ -1,5 +1,4 @@
 User-agent: *
 Allow: /
-Disallow: /app
 
-Sitemap: /sitemap.xml
+Sitemap: https://barcode-ingredient-q-5mxi.bolt.host/sitemap.xml
