@@ -7,6 +7,7 @@
 - Agent Chat is a guided, rule-based wellness chat (no external AI API); VIP-only, admins always allowed. Standalone Wellness tab removed; its data, `exercise_library` table, and admin exercise manager (in Admin tab) remain.
 - Public landing page at "/" (no login required): hero ("Scan a barcode. Understand your health."), 2-line app description, features, 3 how-it-works steps, FAQ incl. "does not replace a doctor" line, footer with public Privacy Policy, Terms, Disclaimer, Contact Us pages.
 - "Login / Sign up" buttons open the existing login page; `/login` is also an SPA route. Logged-in users opening "/" go straight to the app.
+- Scan result screen has a Share button: native share sheet (Web Share API) with clipboard fallback ("Copied" confirmation); shares product name + landing page link only — never personal/health data.
 
 ## Brand personality & voice
 
@@ -18,6 +19,7 @@
 ## Visual design & UX direction
 
 - Overall app design, login, scanner, subscription UI, and admin access intentionally untouched by landing page work.
+- Share button sits next to the back button at the top of the scan result screen; share cancel is handled quietly (no error UI).
 - All wellness flow happens inside the chat window as bot bubbles with tap buttons; typing disabled until consent.
 - Flow: disclaimer → 18+ question → agreement → one-question-at-a-time with tap options plus "Other" free text.
 - Send failures show "Could not send, tap to retry"; typing indicator (bouncing dots); realtime listening for agent replies.
@@ -37,9 +39,9 @@
   - Follow-ups adapt to chosen problem; safety-stop rule engine after every answer: red-flag free-text → stop + 112; self-harm → Tele-MANAS + 112; pregnancy, recent surgery, severity 8+, or unclear → refer to doctor/verified agent.
   - Recommendations DB-driven: only `approved` `exercise_library` entries, 1 meditation/breathing + 3–5 aasans, excluding condition conflicts; seeded entries have no video links.
   - Follow-up buttons: "Suggest something else", "Start a new problem", "Save this plan"; "Talk to a verified agent" triggers human agent chat.
-- Privacy: users read only own chat/answers; "Share this assessment with my agent" opt-in and "Delete my health data" button retained.
+- Privacy: users read only own chat/answers; "Share this assessment with my agent" opt-in and "Delete my health data" button retained. Share button is privacy-scoped to product name + link only.
+- Published domain is `https://barcode-ingredient-q-5mxi.bolt.host` — baked into sitemap.xml (absolute URLs), robots.txt (Sitemap line), canonical/OG tags in index.html, and the Share button's shared link.
 - SEO: `robots.txt` and `sitemap.xml` list only public pages; no private app pages listed.
-- Published domain is `https://barcode-ingredient-q-5mxi.bolt.host` — baked into sitemap.xml (absolute URLs), robots.txt (Sitemap line), and canonical/OG tags in index.html.
 - Google Search Console ownership verification: `google-site-verification` meta tag (content `F_ORigS714e7S9n7fLrqLiuS898VU-rHjr71mNeIjac`) added to index.html head and deployed.
 
 ## Open questions & assumptions
@@ -50,3 +52,4 @@
 - Assumed Supabase backend (auth, RLS, edge functions, SQL editor) — confirm if platform changes.
 - Guided chat needs end-to-end testing as VIP (full flow) and free user (lock); video links pending admin input.
 - Landing page needs verification: logged-out visitor sees it, logged-in user skips to app, legal pages render correctly.
+- Share button untested on real devices (native sheet availability varies); fallback path assumed reliable.

@@ -1,4 +1,4 @@
-import { ArrowLeft, Package, Sparkles, Heart, CheckCircle, ArrowRight, Leaf, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, Package, Sparkles, Heart, CheckCircle, ArrowRight, Leaf, AlertTriangle, Share2 } from 'lucide-react';
 import { Product, Ingredient, User } from '../lib/supabase';
 import { AdvancedHealthMeter } from './AdvancedHealthMeter';
 import { useState, useEffect } from 'react';
@@ -30,6 +30,7 @@ export function ProductDetails({ product, ingredients, onBack, user }: ProductDe
   const { t } = useLanguage();
   const [alternatives, setAlternatives] = useState<HealthyAlternative[]>([]);
   const [loadingAlternatives, setLoadingAlternatives] = useState(false);
+  const [shared, setShared] = useState(false);
 
   const totalTablespoons = ingredients.reduce(
     (sum, ing) => sum + Number(ing.quantity_tablespoons),
@@ -119,15 +120,45 @@ export function ProductDetails({ product, ingredients, onBack, user }: ProductDe
     }
   };
 
+  const handleShare = async () => {
+    const text = `I scanned ${product.name} on Scan To Decode. Try it yourself: https://barcode-ingredient-q-5mxi.bolt.host`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'Scan To Decode', text });
+        return;
+      }
+      throw new Error('native share unavailable');
+    } catch (shareErr) {
+      if ((shareErr as Error).name === 'AbortError') return;
+      try {
+        await navigator.clipboard.writeText(text);
+        setShared(true);
+        setTimeout(() => setShared(false), 2000);
+      } catch {
+        console.error('Share failed', shareErr);
+      }
+    }
+  };
+
   return (
     <div className="w-full max-w-2xl mx-auto">
-      <button
-        onClick={onBack}
-        className="flex items-center gap-2 text-emerald-400 hover:text-emerald-300 transition mb-6 font-semibold"
-      >
-        <ArrowLeft size={20} />
-        <span>{t('details.scanAnother')}</span>
-      </button>
+      <div className="flex items-center justify-between mb-6">
+        <button
+          onClick={onBack}
+          className="flex items-center gap-2 text-emerald-400 hover:text-emerald-300 transition font-semibold"
+        >
+          <ArrowLeft size={20} />
+          <span>{t('details.scanAnother')}</span>
+        </button>
+
+        <button
+          onClick={handleShare}
+          className="flex items-center gap-2 text-sm bg-slate-700/50 hover:bg-slate-700 border border-slate-600 hover:border-emerald-500/50 text-slate-200 font-semibold py-2 px-4 rounded-lg transition"
+        >
+          <Share2 size={16} className="text-emerald-400" />
+          {shared ? 'Copied' : 'Share'}
+        </button>
+      </div>
 
       <div className="bg-gradient-to-b from-slate-800/80 to-slate-900/80 backdrop-blur-xl rounded-2xl shadow-2xl overflow-hidden border border-slate-700/50">
         <div className="bg-gradient-to-r from-emerald-600 to-emerald-700 px-6 py-8">
