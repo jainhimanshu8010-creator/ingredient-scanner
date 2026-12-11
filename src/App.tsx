@@ -9,6 +9,7 @@ import { PaymentResultModal } from './components/PaymentResultModal';
 import { AgentChat } from './components/AgentChat';
 import { ProfilePage } from './components/ProfilePage';
 import { AdminPanel } from './components/AdminPanel';
+import { ScanLogAdmin } from './components/ScanLogAdmin';
 import { useSubscription } from './hooks/useSubscription';
 import { supabase, Product, Ingredient, User } from './lib/supabase';
 import { useLanguage } from './contexts/LanguageContext';
@@ -24,6 +25,7 @@ function App() {
   const [error, setError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [adminTab, setAdminTab] = useState<'exercises' | 'scans'>('exercises');
   const [currentView, setCurrentView] = useState<'scanner' | 'diet' | 'chat' | 'profile' | 'admin'>('scanner');
   const [showPricing, setShowPricing] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
@@ -73,6 +75,14 @@ function App() {
         .maybeSingle();
 
       if (productError) throw productError;
+
+      // record the scan (found or not); failure to log must not block the scan
+      supabase
+        .from('scan_log')
+        .insert({ barcode, product_name: productData?.name ?? null, found: !!productData })
+        .then(({ error: logError }) => {
+          if (logError) console.error('Scan log error:', logError);
+        });
 
       if (!productData) {
         setError(t('common.notFound') + ' ' + t('common.tryManual'));
@@ -363,7 +373,35 @@ function App() {
         )}
 
         {/* Admin Panel View */}
-        {currentView === 'admin' && isAdmin && <AdminPanel />}
+        {currentView === 'admin' && isAdmin && (
+          <div className="space-y-6">
+            <div className="flex justify-center">
+              <div className="flex gap-2 bg-slate-700/30 p-1 rounded-lg border border-slate-600">
+                <button
+                  onClick={() => setAdminTab('exercises')}
+                  className={`px-4 py-2 rounded font-semibold transition text-xs md:text-sm ${
+                    adminTab === 'exercises'
+                      ? 'bg-emerald-500 text-white'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  Exercise Library
+                </button>
+                <button
+                  onClick={() => setAdminTab('scans')}
+                  className={`px-4 py-2 rounded font-semibold transition text-xs md:text-sm ${
+                    adminTab === 'scans'
+                      ? 'bg-emerald-500 text-white'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  Scanned Barcodes
+                </button>
+              </div>
+            </div>
+            {adminTab === 'exercises' ? <AdminPanel /> : <ScanLogAdmin />}
+          </div>
+        )}
 
         {/* Profile View */}
         {currentView === 'profile' && (
