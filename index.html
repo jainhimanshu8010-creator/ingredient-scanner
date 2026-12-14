@@ -17,6 +17,33 @@
     <meta name="twitter:description" content="Scan a barcode to understand your food. Free ingredient and health insights, plus VIP diet plans and guided wellness chat." />
     <meta name="twitter:image" content="https://bolt.new/static/og_default.png" />
     <link rel="canonical" href="https://barcode-ingredient-q-5mxi.bolt.host/" />
+    <script>
+      // Safety net: if a legal page is served through this shared shell, fix its
+      // canonical/title/description immediately (correct files already exist for
+      // each path; this only covers hosts that rewrite everything to index.html).
+      (function () {
+        var p = window.location.pathname;
+        var pages = {
+          '/privacy': { title: 'Privacy Policy - Scan To Decode', desc: 'How Scan To Decode collects, uses and protects your data - scanned products, wellness answers and account details - and how to delete your health data at any time.' },
+          '/terms': { title: 'Terms of Use - Scan To Decode', desc: 'The terms of use for Scan To Decode: acceptable use, the 18+ wellness chat rule, test-mode subscriptions and how terms may change.' },
+          '/disclaimer': { title: 'Disclaimer - Scan To Decode', desc: 'Scan To Decode gives general wellness information and does not replace a doctor. Read our full disclaimer, including emergency guidance.' },
+          '/contact': { title: 'Contact Us - Scan To Decode', desc: 'Contact the Scan To Decode team for questions, feedback, privacy requests or account deletion. We usually reply within 2 working days.' }
+        };
+        var page = pages[p];
+        if (!page) return;
+        var url = 'https://barcode-ingredient-q-5mxi.bolt.host' + p;
+        document.title = page.title;
+        var m = document.querySelector('meta[name="description"]');
+        if (m) m.setAttribute('content', page.desc);
+        var c = document.querySelector('link[rel="canonical"]');
+        if (!c) { c = document.createElement('link'); c.rel = 'canonical'; document.head.appendChild(c); }
+        c.href = url;
+        var og = document.querySelector('meta[property="og:url"]');
+        if (og) og.setAttribute('content', url);
+        var ogt = document.querySelector('meta[property="og:title"]');
+        if (ogt) ogt.setAttribute('content', page.title);
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

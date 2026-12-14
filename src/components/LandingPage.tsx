@@ -60,7 +60,8 @@ const LEGAL_PAGES: Record<string, { title: string; body: string[] }> = {
     body: [
       'We collect only the information needed to run the app: your name, age, city, the products you scan, and the wellness answers you choose to give.',
       'Your health answers and chat messages are visible only to you. A verified agent can read a wellness assessment only after you choose to share it. Admins can manage the exercise library but do not browse your personal data.',
-      'We never sell your data. You can delete your health data at any time from the Wellness chat using the "Delete my health data" button, which erases your saved assessments and consent.',
+      'We never sell your data. You can delete your health data at any time from the guided wellness chat inside Agent Chat, using the "Delete my health data" button, which erases your saved assessments and consent.',
+      'We save the barcodes you scan, with the date and time, linked to your account. You can delete this history at any time.',
       'Account data is stored securely with our database provider. For questions about your data, use the Contact page.',
     ],
   },
