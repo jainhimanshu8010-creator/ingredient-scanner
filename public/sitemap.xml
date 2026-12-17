@@ -6,22 +6,22 @@
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://barcode-ingredient-q-5mxi.bolt.host/privacy</loc>
+    <loc>https://barcode-ingredient-q-5mxi.bolt.host/privacy/</loc>
     <changefreq>yearly</changefreq>
     <priority>0.3</priority>
   </url>
   <url>
-    <loc>https://barcode-ingredient-q-5mxi.bolt.host/terms</loc>
+    <loc>https://barcode-ingredient-q-5mxi.bolt.host/terms/</loc>
     <changefreq>yearly</changefreq>
     <priority>0.3</priority>
   </url>
   <url>
-    <loc>https://barcode-ingredient-q-5mxi.bolt.host/disclaimer</loc>
+    <loc>https://barcode-ingredient-q-5mxi.bolt.host/disclaimer/</loc>
     <changefreq>yearly</changefreq>
     <priority>0.3</priority>
   </url>
   <url>
-    <loc>https://barcode-ingredient-q-5mxi.bolt.host/contact</loc>
+    <loc>https://barcode-ingredient-q-5mxi.bolt.host/contact/</loc>
     <changefreq>yearly</changefreq>
     <priority>0.3</priority>
   </url>

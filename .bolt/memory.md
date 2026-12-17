@@ -40,13 +40,13 @@
   - Recommendations DB-driven: only `approved` `exercise_library` entries, 1 meditation/breathing + 3–5 aasans, excluding condition conflicts; seeded entries have no video links.
   - Follow-up buttons: "Suggest something else", "Start a new problem", "Save this plan"; "Talk to a verified agent" triggers human agent chat.
 - Privacy: users read only own chat/answers; "Share this assessment with my agent" opt-in and "Delete my health data" button retained. Share button is privacy-scoped to product name + link only.
-- Published domain is `https://barcode-ingredient-q-5mxi.bolt.host` — baked into sitemap.xml (absolute URLs), robots.txt (Sitemap line), canonical/OG tags in index.html, and the Share button's shared link.
-- SEO: `robots.txt` and `sitemap.xml` list only public pages; no private app pages listed.
-- Google Search Console ownership verification: `google-site-verification` meta tag (content `F_ORigS714e7S9n7fLrqLiuS898VU-rHjr71mNeIjac`) added to index.html head and deployed.
+- Published domain is `https://barcode-ingredient-q-5mxi.bolt.host` — host redirects non-slash legal URLs to trailing-slash versions, so all canonical/OG/Twitter tags, sitemap.xml, and every internal link (landing footer, "Back to home", legal page links, runtime safety net in shared shell) use trailing-slash forms: `/privacy/`, `/terms/`, `/disclaimer/`, `/contact/`; home is `https://barcode-ingredient-q-5mxi.bolt.host/` (no slash issue). Share button's shared link uses this domain.
+- SEO: `robots.txt` and `sitemap.xml` list only public pages; no private app pages listed. All five public URLs verified live: HTTP 200, no further redirect.
+- Google Search Console ownership verification: `google-site-verification` meta tag kept in index.html head (content omitted here; stored in code).
 
 ## Open questions & assumptions
 
-- SEO: sitemap crawlability/indexing at the live URL; user to complete verification in Google Search Console — confirm ownership verified.
+- SEO: sitemap crawlability/indexing at the live URLs; user to complete verification in Google Search Console — confirm ownership verified.
 - First admin must be bootstrapped manually by inserting an `admin` row into `user_roles` (no admin UI for role assignment).
 - Migration path/timeline for real payments vs. existing demo subscribers (is_demo = true) decided in principle but undefined.
 - Assumed Supabase backend (auth, RLS, edge functions, SQL editor) — confirm if platform changes.

@@ -239,10 +239,10 @@ function Footer() {
     <footer className="border-t border-slate-800 mt-8">
       <div className="max-w-6xl mx-auto px-6 py-10 text-center">
         <div className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm mb-4">
-          <a href="/privacy" className="text-slate-400 hover:text-emerald-400 transition">Privacy Policy</a>
-          <a href="/terms" className="text-slate-400 hover:text-emerald-400 transition">Terms</a>
-          <a href="/disclaimer" className="text-slate-400 hover:text-emerald-400 transition">Disclaimer</a>
-          <a href="/contact" className="text-slate-400 hover:text-emerald-400 transition">Contact Us</a>
+          <a href="/privacy/" className="text-slate-400 hover:text-emerald-400 transition">Privacy Policy</a>
+          <a href="/terms/" className="text-slate-400 hover:text-emerald-400 transition">Terms</a>
+          <a href="/disclaimer/" className="text-slate-400 hover:text-emerald-400 transition">Disclaimer</a>
+          <a href="/contact/" className="text-slate-400 hover:text-emerald-400 transition">Contact Us</a>
         </div>
         <p className="text-xs text-slate-500">© {new Date().getFullYear()} Scan To Decode. This app gives general wellness information and does not replace a doctor.</p>
       </div>
